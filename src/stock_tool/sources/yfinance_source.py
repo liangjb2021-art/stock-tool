@@ -116,7 +116,12 @@ class YFinanceSource(DataSource):
                 if hist is None or len(hist) == 0:
                     raise InvalidTickerError("没有行情数据,代码可能无效,或网络/Yahoo 不可用")
                 quote = self._quote_from_hist(sym, hist)
-                quote = self._enrich_live(sym, quote)
+                try:
+                    quote = self._enrich_live(sym, quote)
+                except Exception as e:  # noqa: BLE001 - history already succeeded
+                    if not _is_rate_limit(e):
+                        raise
+                    # Keep the last close rather than failing a row that already has data.
                 if self._with_market_state:
                     if not state_fetched:
                         shared_state = self._market_state(sym)

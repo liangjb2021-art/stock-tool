@@ -275,3 +275,36 @@ def test_batch_empty_retries_then_still_rate_limit(monkeypatch):
     assert all("限流" in r.error for r in res)
     assert calls["n"] == 3
     assert sleeps == [0.01, 0.01]
+
+
+def test_batch_keeps_history_when_fast_info_rate_limited():
+    """Batch history already succeeded; a live enrich rate-limit should not drop the row."""
+
+    def fake_download(**kw):
+        cols = pd.MultiIndex.from_product([["AAPL", "MSFT"], ["Close", "High", "Low", "Volume"]])
+        return pd.DataFrame(
+            [
+                [100, 101, 99, 1000, 200, 201, 199, 3000],
+                [102, 104, 101, 2000, 210, 212, 208, 4000],
+            ],
+            columns=cols,
+        )
+
+    class RlFastTicker(FakeTicker):
+        @property
+        def fast_info(self):
+            raise RateLimitError("Too Many Requests. Rate limited.")
+
+        def get_info(self):
+            return {"marketState": "CLOSED"}
+
+    res = YFinanceSource(
+        ticker_factory=lambda s: RlFastTicker(s, hist=HIST),
+        download_fn=fake_download,
+        rate_limit_retries=0,
+        rate_limit_sleep=0,
+    ).get_quotes(["AAPL", "MSFT"])
+    assert [r.ok for r in res] == [True, True]
+    assert res[0].quote.price == 102.0 and res[1].quote.price == 210.0
+    assert res[0].quote.is_last_close and res[1].quote.is_last_close
+    assert res[0].quote.market_state == "CLOSED"
