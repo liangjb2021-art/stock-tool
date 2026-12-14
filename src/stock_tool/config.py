@@ -1,6 +1,7 @@
 """Watchlist loading (YAML / TOML) and CLI alert specs."""
 from __future__ import annotations
 
+import math
 import re
 import sys
 from pathlib import Path
@@ -52,6 +53,8 @@ def parse_watchlist(data: Any) -> Watchlist:
             wl.interval = float(data["interval"])
         except (TypeError, ValueError):
             raise ConfigError(f"interval 需要数字,得到 {data['interval']!r}") from None
+        if not math.isfinite(wl.interval):
+            raise ConfigError(f"interval 需要是有限的数字(秒),得到 {data['interval']!r}")
     tickers = data.get("tickers", [])
     if isinstance(tickers, dict):  # {AAPL: {above: 1}, MSFT: null}
         for sym, opts in tickers.items():

@@ -82,3 +82,11 @@ def test_default_config_discovery(tmp_path, monkeypatch):
     assert build_watchlist(None, [], []).symbols == ["AAPL"]
     # explicit tickers on CLI skip the auto-discovered file
     assert build_watchlist(None, ["MSFT"], []).symbols == ["MSFT"]
+
+
+@pytest.mark.parametrize("value", [".nan", ".inf", "-.inf"])
+def test_non_finite_interval_rejected(tmp_path, value):
+    f = tmp_path / "w.yaml"
+    f.write_text(f"interval: {value}\ntickers: [AAPL]\n")
+    with pytest.raises(ConfigError, match="有限"):
+        load_watchlist(f)
