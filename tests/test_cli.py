@@ -91,3 +91,10 @@ def test_watch_rate_limit_tip_once(monkeypatch, capsys):
     assert out.count("过几分钟再试") == 1
     assert "限流" in out
 
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_watch_non_finite_interval_is_config_error(monkeypatch, capsys, value):
+    src = FakeSource({"AAPL": [q("AAPL", 100, 100)]})
+    rc, out = run(monkeypatch, capsys, src,
+                  ["watch", "AAPL", f"--interval={value}", "--max-iterations", "2"])
+    assert rc == 2 and "配置错误" in out and "有限" in out

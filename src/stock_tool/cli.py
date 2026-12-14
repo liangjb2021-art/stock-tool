@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 import time
 from datetime import datetime
@@ -82,6 +83,8 @@ def cmd_watch(args, console: Console) -> int:
         console.print("[red]没有股票代码。[/red] 用法: stock-tool watch AAPL -a 'AAPL>200'")
         return 2
     interval = args.interval if args.interval is not None else (wl.interval or DEFAULT_INTERVAL)
+    if not math.isfinite(interval):
+        raise ConfigError(f"刷新间隔需要是有限的数字(秒),得到 {interval}")
     if interval < 5:
         console.print("[yellow]间隔过短容易被 Yahoo 限流,已调整为 5 秒。[/yellow]")
         interval = 5.0
