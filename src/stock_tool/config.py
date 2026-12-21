@@ -41,6 +41,9 @@ def _rule_from(symbol: str, opts: Any) -> AlertRule:
                 vals[k] = float(opts[k])
             except (TypeError, ValueError):
                 raise ConfigError(f"{symbol}.{k}: 需要数字,得到 {opts[k]!r}") from None
+            # NaN 与任何价格比较都为 False,告警会永远不触发;inf 同样没有意义。
+            if not math.isfinite(vals[k]):
+                raise ConfigError(f"{symbol}.{k}: 需要是有限的数字,得到 {opts[k]!r}")
     return AlertRule(symbol=symbol, **vals)
 
 

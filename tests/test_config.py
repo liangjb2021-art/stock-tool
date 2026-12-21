@@ -90,3 +90,19 @@ def test_non_finite_interval_rejected(tmp_path, value):
     f.write_text(f"interval: {value}\ntickers: [AAPL]\n")
     with pytest.raises(ConfigError, match="有限"):
         load_watchlist(f)
+
+
+@pytest.mark.parametrize("key", ["above", "below", "pct_above", "pct_below"])
+@pytest.mark.parametrize("value", [".nan", ".inf", "-.inf"])
+def test_non_finite_alert_threshold_rejected(tmp_path, key, value):
+    f = tmp_path / "w.yaml"
+    f.write_text(f"tickers:\n  AAPL:\n    {key}: {value}\n")
+    with pytest.raises(ConfigError, match="有限"):
+        load_watchlist(f)
+
+
+def test_finite_alert_thresholds_still_accepted(tmp_path):
+    f = tmp_path / "w.yaml"
+    f.write_text("tickers:\n  AAPL:\n    above: 250\n    pct_below: -3\n")
+    rule = load_watchlist(f).rules[0]
+    assert rule.above == 250 and rule.pct_below == -3
