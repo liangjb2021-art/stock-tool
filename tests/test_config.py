@@ -106,3 +106,44 @@ def test_finite_alert_thresholds_still_accepted(tmp_path):
     f.write_text("tickers:\n  AAPL:\n    above: 250\n    pct_below: -3\n")
     rule = load_watchlist(f).rules[0]
     assert rule.above == 250 and rule.pct_below == -3
+
+
+def test_duplicate_symbols_merge_alert_fields(tmp_path):
+    f = tmp_path / "w.yaml"
+    f.write_text(
+        "tickers:\n"
+        "  - AAPL\n"
+        "  - {symbol: aapl, above: 250, below: 200}\n"
+        "  - MSFT\n"
+    )
+    wl = build_watchlist(str(f), [], [])
+    assert wl.symbols == ["AAPL", "MSFT"]
+    assert wl.rules[0].above == 250 and wl.rules[0].below == 200
+
+
+def test_duplicate_case_variants_merge_in_mapping(tmp_path):
+    f = tmp_path / "w.yaml"
+    f.write_text("tickers:\n  AAPL:\n    above: 250\n  aapl:\n    below: 200\n")
+    wl = build_watchlist(str(f), [], [])
+    assert wl.symbols == ["AAPL"]
+    assert wl.rules[0].above == 250 and wl.rules[0].below == 200
+
+
+def test_blank_tickers_are_dropped():
+    wl = build_watchlist(None, ["", "  ", "AAPL"], [])
+    assert wl.symbols == ["AAPL"]
+
+
+def test_index_symbol_alert_spec():
+    assert parse_alert_spec("^GSPC>5000") == ("^GSPC", "above", 5000.0)
+    assert parse_alert_spec("^vix%<5") == ("^VIX", "pct_below", 5.0)
+
+
+@pytest.mark.parametrize("spec", ["AAPL=>200", "AAPL=<200", "ES=F=>5000"])
+def test_equals_arrow_alert_spec_rejected(spec):
+    with pytest.raises(ConfigError):
+        parse_alert_spec(spec)
+
+
+def test_futures_symbol_with_equals_still_parses():
+    assert parse_alert_spec("ES=F>5000") == ("ES=F", "above", 5000.0)
