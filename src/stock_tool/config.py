@@ -100,7 +100,7 @@ def find_default_config(cwd: Optional[Path] = None) -> Optional[Path]:
     return None
 
 
-_SPEC = re.compile(r"^\s*([A-Za-z][A-Za-z0-9.\-^=]*)\s*(%?)\s*(>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)\s*$")
+_SPEC = re.compile(r"^\s*(\^?[A-Za-z][A-Za-z0-9.\-^=]*)\s*(%?)\s*(>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)\s*$")
 
 
 def parse_alert_spec(spec: str) -> tuple[str, str, float]:
@@ -112,6 +112,11 @@ def parse_alert_spec(spec: str) -> tuple[str, str, float]:
             f"无法解析告警 {spec!r}。格式示例: AAPL>200  AAPL<150  AAPL%>3  AAPL%<-3"
         )
     sym, pct, op, val = m.groups()
+    # AAPL=>200 会被拆成代码 AAPL= 和 >。合法代码里的 = 不在末尾,如 ES=F。
+    if sym.endswith("="):
+        raise ConfigError(
+            f"无法解析告警 {spec!r}。格式示例: AAPL>200  AAPL<150  AAPL%>3  AAPL%<-3"
+        )
     kind = ("pct_" if pct else "") + ("above" if op.startswith(">") else "below")
     return normalize_symbol(sym), kind, float(val)
 
@@ -135,12 +140,21 @@ def build_watchlist(
     for spec in alert_specs:
         sym, kind, val = parse_alert_spec(spec)
         setattr(wl.rule_for(sym), kind, val)
-    # de-duplicate while keeping order
-    seen: set[str] = set()
-    uniq = []
+    # 去重并保持顺序。同一代码出现多次时合并告警字段,避免后面的阈值被丢掉。
+    # 后写的非空字段覆盖先写的;空代码直接丢掉。
+    merged: dict[str, AlertRule] = {}
+    order: list[str] = []
     for r in wl.rules:
-        if r.symbol not in seen:
-            seen.add(r.symbol)
-            uniq.append(r)
-    wl.rules = uniq
+        if not r.symbol:
+            continue
+        prev = merged.get(r.symbol)
+        if prev is None:
+            merged[r.symbol] = r
+            order.append(r.symbol)
+            continue
+        for k in _KEYS:
+            v = getattr(r, k)
+            if v is not None:
+                setattr(prev, k, v)
+    wl.rules = [merged[sym] for sym in order]
     return wl
